@@ -42,7 +42,16 @@ func NewContainer(
     }
     
     chainikApi := webapi.NewChainikWebapi(httpClient)
-    
+
+    tgHTTP := httpClient
+    if p := config.TgConfig.Socks5Proxy; p != "" {
+        var err error
+        tgHTTP, err = telegram.NewRestyWithSOCKS5(p, config.TgConfig.Timeout)
+        if err != nil {
+            return nil, wrap.Errorf("telegram http client: %w", err)
+        }
+    }
+
     container := Container{
         Logger: log,
         Usecases: &Usecases{
@@ -54,7 +63,7 @@ func NewContainer(
             SearchWeb: usecase.NewSearchWebUsecase(
                 webapi.NewMinterWeb(httpClient),
                 webapi.NewMinterWebapi(minterClient, minterClientGate, config.PassPhrase),
-                telegram.NewTelegramWebapi(httpClient, config.TgConfig.BotToken, config.TgConfig.ChatId),
+                telegram.NewTelegramWebapi(tgHTTP, config.TgConfig.BotToken, config.TgConfig.ChatId),
             ),
         },
         Clean: func() {

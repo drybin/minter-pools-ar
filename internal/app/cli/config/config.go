@@ -2,8 +2,9 @@ package config
 
 import (
     "errors"
+    "strings"
     "time"
-    
+
     "github.com/drybin/minter-pools-ar/pkg/env"
     "github.com/drybin/minter-pools-ar/pkg/wrap"
     validation "github.com/go-ozzo/ozzo-validation/v4"
@@ -19,9 +20,10 @@ type Config struct {
 }
 
 type TgConfig struct {
-    BotToken string
-    ChatId   string
-    Timeout  time.Duration
+    BotToken    string
+    ChatId      string
+    Timeout     time.Duration
+    Socks5Proxy string
 }
 
 func (c Config) Validate() error {
@@ -57,8 +59,9 @@ func InitConfig() (*Config, error) {
 
 func initTgConfig() TgConfig {
     return TgConfig{
-        BotToken: env.GetString("TG_BOT_TOKEN", ""),
-        ChatId:   env.GetString("TG_CHAT_ID", ""),
-        Timeout:  10 * time.Second,
+        BotToken:    env.GetString("TG_BOT_TOKEN", ""),
+        ChatId:      env.GetString("TG_CHAT_ID", ""),
+        Timeout:     10 * time.Second,
+        Socks5Proxy: strings.TrimSpace(env.GetString("TG_SOCKS5_PROXY", "")),
     }
 }
