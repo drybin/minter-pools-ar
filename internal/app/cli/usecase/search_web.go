@@ -140,7 +140,7 @@ func (u *SearchWeb) ProcessOther(ctx context.Context) error {
 	prices := []int{300, 500, 1000, 3000, 5000, 10000, 15000, 20000}
 	coins := []string{
 		//coin without route to it self
-		//"USDTBSC",
+		"USDTBSC",
 		//"DOUBLE",
 		//"BTC",
 		//"USDTE",
@@ -155,7 +155,7 @@ func (u *SearchWeb) ProcessOther(ctx context.Context) error {
 		//"TONBSC",
 		//"MONSTERHUB",
 		//"ETH",
-		//"WTF",
+		"WTF",
 		//"AUSDPLUS",
 		//"DEXCOIN",
 		//"OBSIDIAN",
@@ -190,14 +190,16 @@ func (u *SearchWeb) ProcessOther(ctx context.Context) error {
 		//"BVSD",
 		//"EVOLUTION",
 		//"UTLCLUB",
-		//"CASHBSC",
+		"CASHBSC",
 		//"VIZCHAIN",
 		//"POSITIVE",
 		//"COFOUNDER",
 		//"SHEKEL",
 
-		//"WTF"
-		//"TEQUILA"
+		"TEQUILA",
+		"BLUEBERRY",
+		"ISLAND",
+		"USDX",
 		"ARCONA",
 		"BEE",
 		"HODL",
