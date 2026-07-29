@@ -48,6 +48,22 @@ type gateNonceResponse struct {
 	Nonce uint64 `json:"nonce,string"`
 }
 
+func bipStringToPipCeil(value string) (*big.Int, error) {
+	rat, ok := new(big.Rat).SetString(strings.TrimSpace(value))
+	if !ok {
+		return nil, wrap.Errorf("invalid BIP amount %q", value)
+	}
+
+	scale := big.NewInt(1_000_000_000_000_000_000)
+	numerator := new(big.Int).Mul(rat.Num(), scale)
+	quotient, remainder := new(big.Int).QuoRem(numerator, rat.Denom(), new(big.Int))
+	if remainder.Sign() > 0 {
+		quotient.Add(quotient, big.NewInt(1))
+	}
+
+	return quotient, nil
+}
+
 func (c *MinterWebapi) getGateNonce(ctx context.Context, address string) (uint64, error) {
 	requestURL := c.gateURL + "/nonce/" + url.PathEscape(address)
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, requestURL, nil)
@@ -300,9 +316,10 @@ func (c *MinterWebapi) BuyRawFloat(ctx context.Context, swapData model.SwapData)
 		log.Fatalf("failed to convert amountIn to float: %v", err)
 	}
 
-	// Keep one PIP of headroom because float64 conversion can truncate the
-	// maximum sell amount below the exact amount required by Gate.
-	amountInMinter := new(big.Int).Add(transaction.FloatBipToPip(amountInFloat), big.NewInt(1))
+	amountInMinter, err := bipStringToPipCeil(swapData.AmountIn)
+	if err != nil {
+		return nil, err
+	}
 	amountOutMinter := transaction.FloatBipToPip(amountOutFloat)
 
 	data := transaction.NewBuySwapPoolData().SetValueToBuy(amountOutMinter).SetMaximumValueToSell(amountInMinter)
