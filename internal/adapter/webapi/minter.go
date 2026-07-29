@@ -24,28 +24,42 @@ import (
 )
 
 type MinterWebapi struct {
-	client     *http_client.Client
-	clientGate *http_client.Client
-	gateURL    string
-	passPhrase string
+	client      *http_client.Client
+	clientGate  *http_client.Client
+	gateURL     string
+	explorerURL string
+	passPhrase  string
 }
 
 func NewMinterWebapi(
 	client *http_client.Client,
 	clientGate *http_client.Client,
 	gateURL string,
+	explorerURL string,
 	passPhrase string,
 ) *MinterWebapi {
 	return &MinterWebapi{
-		client:     client,
-		clientGate: clientGate,
-		gateURL:    strings.TrimRight(gateURL, "/"),
-		passPhrase: passPhrase,
+		client:      client,
+		clientGate:  clientGate,
+		gateURL:     strings.TrimRight(gateURL, "/"),
+		explorerURL: strings.TrimRight(explorerURL, "/"),
+		passPhrase:  passPhrase,
 	}
 }
 
 type gateNonceResponse struct {
 	Nonce uint64 `json:"nonce,string"`
+}
+
+type explorerAddressesResponse struct {
+	Data struct {
+		Balances []struct {
+			Coin struct {
+				Symbol string `json:"symbol"`
+			} `json:"coin"`
+			BIPAmount string `json:"bip_amount"`
+		} `json:"balances"`
+	} `json:"data"`
 }
 
 func bipStringToPipCeil(value string) (*big.Int, error) {
@@ -96,17 +110,46 @@ func (c *MinterWebapi) getGateNonce(ctx context.Context, address string) (uint64
 }
 
 func (c *MinterWebapi) GetBalance(ctx context.Context, address string) (*float64, error) {
-	res, err := c.client.Address(address)
+	requestURL := c.explorerURL + "/addresses/" + url.PathEscape(address)
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, requestURL, nil)
 	if err != nil {
-		return nil, wrap.Errorf("failed to get balance: %w", err)
+		return nil, wrap.Errorf("failed to create Explorer balance request: %w", err)
 	}
 
-	balance, err := helpers.BipFromApiToFloat(res.BipValue)
+	response, err := http.DefaultClient.Do(request)
 	if err != nil {
-		return nil, wrap.Errorf("failed to convert balance to float: %w", err)
+		return nil, wrap.Errorf("failed to get balance from Explorer: %w", err)
+	}
+	defer func() {
+		_ = response.Body.Close()
+	}()
+
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		return nil, wrap.Errorf("failed to read Explorer balance response: %w", err)
+	}
+	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
+		return nil, wrap.Errorf("Explorer balance request failed with status %d: %s", response.StatusCode, strings.TrimSpace(string(body)))
 	}
 
-	return balance, nil
+	var balanceResponse explorerAddressesResponse
+	if err := json.Unmarshal(body, &balanceResponse); err != nil {
+		return nil, wrap.Errorf("failed to decode Explorer balance response: %w", err)
+	}
+
+	for _, balance := range balanceResponse.Data.Balances {
+		if balance.Coin.Symbol != "BIP" {
+			continue
+		}
+
+		bipAmount, err := helpers.BipFromApiToFloat(balance.BIPAmount)
+		if err != nil {
+			return nil, wrap.Errorf("failed to convert Explorer BIP balance: %w", err)
+		}
+		return bipAmount, nil
+	}
+
+	return nil, wrap.Errorf("BIP balance not found in Explorer response")
 }
 
 func (c *MinterWebapi) GetSwapPoolInfo(ctx context.Context, pair model.ChainikCoin) (
@@ -341,30 +384,25 @@ func (c *MinterWebapi) BuyRawFloat(ctx context.Context, swapData model.SwapData)
 	if err != nil {
 		respCode, m, errBody := c.clientGate.ErrorBody(err)
 
-		fmt.Println("TRANSACTION ERROR")
-		fmt.Printf("error=%v\n", err)
-		if m != nil {
+		if respCode == 0 {
+			// Gate accepted the transaction, but the SDK failed to decode its
+			// response because Gate returns numeric fields where the SDK expects strings.
+			fmt.Println("TRANSACTION WARNING")
+		} else if m != nil {
+			fmt.Println("TRANSACTION ERROR")
+			fmt.Printf("error=%v\n", err)
 			fmt.Printf("m=%v\n", m)
 			fmt.Printf("errorBody=%v\n", errBody)
 			needVal := c.tryToParseAmountError(m)
 			if needVal != nil {
 				fmt.Printf("needVal=%v\n", *needVal)
+				result := model.BuyRawResponse{AmountInFloat: *needVal}
+				return &result, wrap.Errorf("Failed to make transaction: %w", err)
 			}
 
-			if needVal == nil {
-				return nil, wrap.Errorf("Failed to make transaction: %w", err)
-			}
-
-			result := model.BuyRawResponse{
-				AmountInFloat: *needVal,
-			}
-
-			return &result, wrap.Errorf("Failed to make transaction: %w", err)
-		}
-
-		if respCode == 0 {
-			fmt.Println("TRANSACTION WARNING")
+			return nil, wrap.Errorf("Failed to make transaction: %w", err)
 		} else {
+			fmt.Println("TRANSACTION ERROR")
 			fmt.Printf("error=%v\n", err)
 			fmt.Printf("errorBody=%v\n", errBody)
 
@@ -377,16 +415,19 @@ func (c *MinterWebapi) BuyRawFloat(ctx context.Context, swapData model.SwapData)
 		return nil, wrap.Errorf("Transaction code: %d", res.Code)
 	}
 
+	balanceValue := 0.0
 	balance, err := c.GetBalance(ctx, w.Address)
 	if err != nil {
-		return nil, wrap.Errorf("failed to get balance: %w", err)
+		fmt.Printf("balance warning: %v\n", err)
+	} else {
+		balanceValue = *balance
 	}
 
 	result := model.BuyRawResponse{
 		AmountInFloat:   amountInFloat,
 		AmountOutFloat:  amountOutFloat,
 		TransactionHash: hash,
-		Balance:         *balance,
+		Balance:         balanceValue,
 	}
 
 	return &result, nil

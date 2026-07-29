@@ -45,7 +45,7 @@ func InitConfig() (*Config, error) {
         ServiceName:          env.GetString("APP_NAME", "minter-pools-ar"),
         MinterApiUrl:         env.GetString("MINTER_API_URL", "https://api.minter.one/v2/"),
         MinterApiGateUrl:     env.GetString("MINTER_API_GATE_URL", "https://gate-api.minter.network/api/v2/"),
-        MinterApiExplorerUrl: env.GetString("MINTER_API_GATE_URL", "https://explorer-api.minter.network/api/v2/"),
+        MinterApiExplorerUrl: env.GetString("MINTER_API_EXPLORER_URL", "https://explorer-api.minter.network/api/v2/"),
         PassPhrase:           env.GetString("PASS_PHRASE", ""),
         TgConfig:             initTgConfig(),
     }

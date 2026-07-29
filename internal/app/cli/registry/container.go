@@ -58,11 +58,11 @@ func NewContainer(
             HelloWorld: usecase.NewHelloWorldUsecase(),
             Search: usecase.NewSearchUsecase(
                 chainikApi,
-                webapi.NewMinterWebapi(minterClient, minterClientGate, config.MinterApiGateUrl, config.PassPhrase),
+                webapi.NewMinterWebapi(minterClient, minterClientGate, config.MinterApiGateUrl, config.MinterApiExplorerUrl, config.PassPhrase),
             ),
             SearchWeb: usecase.NewSearchWebUsecase(
                 webapi.NewMinterWeb(httpClient),
-                webapi.NewMinterWebapi(minterClient, minterClientGate, config.MinterApiGateUrl, config.PassPhrase),
+                webapi.NewMinterWebapi(minterClient, minterClientGate, config.MinterApiGateUrl, config.MinterApiExplorerUrl, config.PassPhrase),
                 telegram.NewTelegramWebapi(tgHTTP, config.TgConfig.BotToken, config.TgConfig.ChatId),
             ),
         },
