@@ -286,6 +286,8 @@ func (c *MinterWebapi) BuyRawFloat(ctx context.Context, swapData model.SwapData)
 	if err != nil {
 		return nil, err
 	}
+	// Gate returns the last used nonce; a new transaction needs the next one.
+	nonce++
 
 	fmt.Printf("swapData: %v\n", swapData)
 	amountInFloat, err := strconv.ParseFloat(strings.TrimSpace(swapData.AmountIn), 64)
