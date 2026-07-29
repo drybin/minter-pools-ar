@@ -300,7 +300,9 @@ func (c *MinterWebapi) BuyRawFloat(ctx context.Context, swapData model.SwapData)
 		log.Fatalf("failed to convert amountIn to float: %v", err)
 	}
 
-	amountInMinter := transaction.FloatBipToPip(amountInFloat)
+	// Keep one PIP of headroom because float64 conversion can truncate the
+	// maximum sell amount below the exact amount required by Gate.
+	amountInMinter := new(big.Int).Add(transaction.FloatBipToPip(amountInFloat), big.NewInt(1))
 	amountOutMinter := transaction.FloatBipToPip(amountOutFloat)
 
 	data := transaction.NewBuySwapPoolData().SetValueToBuy(amountOutMinter).SetMaximumValueToSell(amountInMinter)
