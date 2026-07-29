@@ -2,10 +2,14 @@ package webapi
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"io"
 	"log"
 	"math"
 	"math/big"
+	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -22,19 +26,57 @@ import (
 type MinterWebapi struct {
 	client     *http_client.Client
 	clientGate *http_client.Client
+	gateURL    string
 	passPhrase string
 }
 
 func NewMinterWebapi(
 	client *http_client.Client,
 	clientGate *http_client.Client,
+	gateURL string,
 	passPhrase string,
 ) *MinterWebapi {
 	return &MinterWebapi{
 		client:     client,
 		clientGate: clientGate,
+		gateURL:    strings.TrimRight(gateURL, "/"),
 		passPhrase: passPhrase,
 	}
+}
+
+type gateNonceResponse struct {
+	Nonce uint64 `json:"nonce,string"`
+}
+
+func (c *MinterWebapi) getGateNonce(ctx context.Context, address string) (uint64, error) {
+	requestURL := c.gateURL + "/nonce/" + url.PathEscape(address)
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, requestURL, nil)
+	if err != nil {
+		return 0, wrap.Errorf("failed to create Gate nonce request: %w", err)
+	}
+
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		return 0, wrap.Errorf("failed to get nonce from Gate: %w", err)
+	}
+	defer func() {
+		_ = response.Body.Close()
+	}()
+
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		return 0, wrap.Errorf("failed to read Gate nonce response: %w", err)
+	}
+	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
+		return 0, wrap.Errorf("Gate nonce request failed with status %d: %s", response.StatusCode, strings.TrimSpace(string(body)))
+	}
+
+	var nonce gateNonceResponse
+	if err := json.Unmarshal(body, &nonce); err != nil {
+		return 0, wrap.Errorf("failed to decode Gate nonce response: %w", err)
+	}
+
+	return nonce.Nonce, nil
 }
 
 func (c *MinterWebapi) GetBalance(ctx context.Context, address string) (*float64, error) {
@@ -240,9 +282,9 @@ func (c *MinterWebapi) BuyRaw(ctx context.Context, swapData model.SwapData) (*mo
 func (c *MinterWebapi) BuyRawFloat(ctx context.Context, swapData model.SwapData) (*model.BuyRawResponse, error) {
 	fmt.Println("TRANSACTION ATTEMPT")
 	w, _ := wallet.Create(c.passPhrase, "")
-	nonce, err := c.client.Nonce(w.Address)
+	nonce, err := c.getGateNonce(ctx, w.Address)
 	if err != nil {
-		log.Fatalf("failed to get nonce: %v", err)
+		return nil, err
 	}
 
 	fmt.Printf("swapData: %v\n", swapData)
