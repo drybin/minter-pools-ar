@@ -48,7 +48,7 @@ func NewMinterWebapi(
 }
 
 type gateNonceResponse struct {
-	Nonce uint64 `json:"nonce,string"`
+	Nonce json.RawMessage `json:"nonce"`
 }
 
 type explorerAddressesResponse struct {
@@ -101,12 +101,18 @@ func (c *MinterWebapi) getGateNonce(ctx context.Context, address string) (uint64
 		return 0, wrap.Errorf("Gate nonce request failed with status %d: %s", response.StatusCode, strings.TrimSpace(string(body)))
 	}
 
-	var nonce gateNonceResponse
-	if err := json.Unmarshal(body, &nonce); err != nil {
+	var nonceResponse gateNonceResponse
+	if err := json.Unmarshal(body, &nonceResponse); err != nil {
 		return 0, wrap.Errorf("failed to decode Gate nonce response: %w", err)
 	}
 
-	return nonce.Nonce, nil
+	nonceValue := strings.Trim(strings.TrimSpace(string(nonceResponse.Nonce)), `"`)
+	nonce, err := strconv.ParseUint(nonceValue, 10, 64)
+	if err != nil {
+		return 0, wrap.Errorf("failed to parse Gate nonce %q: %w", nonceValue, err)
+	}
+
+	return nonce, nil
 }
 
 func (c *MinterWebapi) GetBalance(ctx context.Context, address string) (*float64, error) {
@@ -142,11 +148,11 @@ func (c *MinterWebapi) GetBalance(ctx context.Context, address string) (*float64
 			continue
 		}
 
-		bipAmount, err := helpers.BipFromApiToFloat(balance.BIPAmount)
+		bipAmount, err := strconv.ParseFloat(strings.TrimSpace(balance.BIPAmount), 64)
 		if err != nil {
 			return nil, wrap.Errorf("failed to convert Explorer BIP balance: %w", err)
 		}
-		return bipAmount, nil
+		return &bipAmount, nil
 	}
 
 	return nil, wrap.Errorf("BIP balance not found in Explorer response")
@@ -346,6 +352,7 @@ func (c *MinterWebapi) BuyRawFloat(ctx context.Context, swapData model.SwapData)
 		return nil, err
 	}
 	// Gate returns the last used nonce; a new transaction needs the next one.
+	fmt.Printf("Gate nonce: last=%d next=%d\n", nonce, nonce+1)
 	nonce++
 
 	fmt.Printf("swapData: %v\n", swapData)
